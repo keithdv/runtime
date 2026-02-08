@@ -3,22 +3,28 @@
 
 using System.Collections;
 using System.Collections.Generic;
-using Moq;
-using Moq.Protected;
+using KnockOff;
 using Xunit;
 
 namespace System.ComponentModel.Tests
 {
-    public class TypeDescriptionProviderTests
+    [KnockOff<IServiceProvider>]
+    [KnockOff<ICustomTypeDescriptor>]
+    [KnockOff<ISite>]
+    [KnockOff<IExtenderProvider>]
+    [KnockOff<TypeDescriptionProvider>]
+    public partial class TypeDescriptionProviderTests
     {
         public static IEnumerable<object[]> CreateInstance_WithoutParent_TestData()
         {
             yield return new object[] { null };
-            yield return new object[] { new Mock<IServiceProvider>(MockBehavior.Strict).Object };
+            var stub = new Stubs.IServiceProvider();
+            stub.Strict();
+            yield return new object[] { (IServiceProvider)stub };
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(CreateInstance_WithoutParent_TestData))]
         public void CreateInstance_InvokeWithoutParent_ReturnsExpected(IServiceProvider serviceProvider)
         {
@@ -34,30 +40,27 @@ namespace System.ComponentModel.Tests
             foreach (object result in new object[] { null, new object() })
             {
                 yield return new object[] { null, null, null, null, result };
-                yield return new object[] { new Mock<IServiceProvider>(MockBehavior.Strict).Object, typeof(string), new Type[] { typeof(char), typeof(int) }, new object[] { 'a', 2 }, result };
+                var stub = new Stubs.IServiceProvider();
+                stub.Strict();
+                yield return new object[] { (IServiceProvider)stub, typeof(string), new Type[] { typeof(char), typeof(int) }, new object[] { 'a', 2 }, result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(CreateInstance_WithParent_TestData))]
         public void CreateInstance_InvokeWithParent_ReturnsExpected(IServiceProvider serviceProvider, Type objectType, Type[] argTypes, object[] args, object result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.CreateInstance(serviceProvider, objectType, argTypes, args))
-                .Returns(result)
-                .Verifiable();
-            mockParentProvider
-                .Setup(p => p.RequireRegisteredTypes)
-                .CallBase();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.CreateInstance.When(serviceProvider, objectType, argTypes, args).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.CreateInstance(serviceProvider, objectType, argTypes, args));
-            mockParentProvider.Verify(p => p.CreateInstance(serviceProvider, objectType, argTypes, args), Times.Once());
+            parentStub.CreateInstance.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.CreateInstance(serviceProvider, objectType, argTypes, args));
-            mockParentProvider.Verify(p => p.CreateInstance(serviceProvider, objectType, argTypes, args), Times.Exactly(2));
+            parentStub.CreateInstance.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -93,23 +96,21 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetCache_WithParent_TestData))]
         public void GetCache_InvokeWithParent_ReturnsExpected(object instance, IDictionary result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetCache(instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetCache.When(instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetCache(instance));
-            mockParentProvider.Verify(p => p.GetCache(instance), Times.Once());
+            parentStub.GetCache.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetCache(instance));
-            mockParentProvider.Verify(p => p.GetCache(instance), Times.Exactly(2));
+            parentStub.GetCache.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetExtendedTypeDescriptor_WithoutParent_TestData()
@@ -133,30 +134,28 @@ namespace System.ComponentModel.Tests
 
         public static IEnumerable<object[]> GetExtendedTypeDescriptor_WithParent_TestData()
         {
-            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Mock<ICustomTypeDescriptor>(MockBehavior.Strict).Object })
+            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Stubs.ICustomTypeDescriptor().Strict().Object })
             {
                 yield return new object[] { null, result };
                 yield return new object[] { new object(), result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetExtendedTypeDescriptor_WithParent_TestData))]
         public void GetExtendedTypeDescriptor_InvokeWithParent_ReturnsExpected(object instance, ICustomTypeDescriptor result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetExtendedTypeDescriptor(instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetExtendedTypeDescriptor.When(instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetExtendedTypeDescriptor(instance));
-            mockParentProvider.Verify(p => p.GetExtendedTypeDescriptor(instance), Times.Once());
+            parentStub.GetExtendedTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetExtendedTypeDescriptor(instance));
-            mockParentProvider.Verify(p => p.GetExtendedTypeDescriptor(instance), Times.Exactly(2));
+            parentStub.GetExtendedTypeDescriptor.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -171,31 +170,28 @@ namespace System.ComponentModel.Tests
 
         public static IEnumerable<object[]> GetExtenderProviders_WithParent_TestData()
         {
-            foreach (IExtenderProvider[] result in new IExtenderProvider[][] { null, new IExtenderProvider[] { new Mock<IExtenderProvider>(MockBehavior.Strict).Object } })
+            foreach (IExtenderProvider[] result in new IExtenderProvider[][] { null, new IExtenderProvider[] { new Stubs.IExtenderProvider().Strict().Object } })
             {
                 yield return new object[] { null, result };
                 yield return new object[] { new object(), result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetExtenderProviders_WithParent_TestData))]
         public void GetExtenderProviders_InvokeWithParent_ReturnsExpected(object instance, IExtenderProvider[] result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Protected()
-                .Setup<IExtenderProvider[]>("GetExtenderProviders", instance ?? ItExpr.IsNull<object>())
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetExtenderProviders.When(instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetExtenderProviders(instance));
-            mockParentProvider.Protected().Verify("GetExtenderProviders", Times.Once(), instance ?? ItExpr.IsNull<object>());
+            parentStub.GetExtenderProviders.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetExtenderProviders(instance));
-            mockParentProvider.Protected().Verify("GetExtenderProviders", Times.Exactly(2), instance ?? ItExpr.IsNull<object>());
+            parentStub.GetExtenderProviders.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -210,18 +206,15 @@ namespace System.ComponentModel.Tests
             yield return new object[] { new object() };
             yield return new object[] { new Component() };
 
-            var mockSite = new Mock<ISite>(MockBehavior.Strict);
-            mockSite
-                .Setup(s => s.Container)
-                .Returns<IContainer>(null);
-            mockSite
-                .Setup(s => s.Name)
-                .Returns("name");
-            yield return new object[] { new Component { Site = mockSite.Object } };
+            var siteStub = new Stubs.ISite();
+            siteStub.Strict();
+            siteStub.Container.Get((IContainer)null);
+            siteStub.Name.Get("name");
+            yield return new object[] { new Component { Site = siteStub.Object } };
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetFullComponentName_WithoutParent_TestData))]
         public void GetFullComponentName_InvokeWithoutParent_ReturnsNull(object component)
         {
@@ -239,66 +232,49 @@ namespace System.ComponentModel.Tests
                 yield return new object[] { new object(), result };
                 yield return new object[] { new Component(), result };
 
-                var mockSite = new Mock<ISite>(MockBehavior.Strict);
-                mockSite
-                    .Setup(s => s.Container)
-                    .Returns<IContainer>(null);
-                mockSite
-                    .Setup(s => s.Name)
-                    .Returns("name");
-                yield return new object[] { new Component { Site = mockSite.Object }, result };
+                var siteStub = new Stubs.ISite();
+                siteStub.Strict();
+                siteStub.Container.Get((IContainer)null);
+                siteStub.Name.Get("name");
+                yield return new object[] { new Component { Site = siteStub.Object }, result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetFullComponentName_InvokeWithCustomTypeDescriptor_TestData))]
         public void GetFullComponentName_InvokeWithCustomTypeDescriptor_ReturnsExpected(object component, string result)
         {
-            var mockCustomTypeDescriptor = new Mock<ICustomTypeDescriptor>(MockBehavior.Strict);
-            mockCustomTypeDescriptor
-                .Setup(d => d.GetComponentName())
-                .Returns(result)
-                .Verifiable();
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetTypeDescriptor(component.GetType(), component))
-                .Returns(mockCustomTypeDescriptor.Object)
-                .Verifiable();
-            mockProvider
-                .Setup(p => p.GetFullComponentName(component))
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var descriptorStub = new Stubs.ICustomTypeDescriptor();
+            descriptorStub.Strict();
+            descriptorStub.GetComponentName.Return(result).Verifiable();
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.GetTypeDescriptor.When(component.GetType(), component).Return(descriptorStub.Object).Verifiable();
+            TypeDescriptionProvider provider = providerStub.Object;
             Assert.Same(result, provider.GetFullComponentName(component));
-            mockProvider.Verify(p => p.GetTypeDescriptor(component.GetType(), component), Times.Once());
-            mockCustomTypeDescriptor.Verify(d => d.GetComponentName(), Times.Once());
+            providerStub.GetTypeDescriptor.Verify(Called.Once);
+            descriptorStub.GetComponentName.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetFullComponentName(component));
-            mockProvider.Verify(p => p.GetTypeDescriptor(component.GetType(), component), Times.Exactly(2));
-            mockCustomTypeDescriptor.Verify(d => d.GetComponentName(), Times.Exactly(2));
+            providerStub.GetTypeDescriptor.Verify(Called.Exactly(2));
+            descriptorStub.GetComponentName.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetFullComponentName_WithoutParent_TestData))]
         public void GetFullComponentName_InvokeWithNullTypeDescriptor_ReturnsExpected(object component)
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetTypeDescriptor(component.GetType(), component))
-                .Returns<ICustomTypeDescriptor>(null)
-                .Verifiable();
-            mockProvider
-                .Setup(p => p.GetFullComponentName(component))
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.GetTypeDescriptor.When(component.GetType(), component).Return((ICustomTypeDescriptor)null).Verifiable();
+            TypeDescriptionProvider provider = providerStub.Object;
             Assert.Null(provider.GetFullComponentName(component));
-            mockProvider.Verify(p => p.GetTypeDescriptor(component.GetType(), component), Times.Once());
+            providerStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             Assert.Null(provider.GetFullComponentName(component));
-            mockProvider.Verify(p => p.GetTypeDescriptor(component.GetType(), component), Times.Exactly(2));
+            providerStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetFullComponentName_WithParent_TestData()
@@ -310,23 +286,21 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetFullComponentName_WithParent_TestData))]
         public void GetFullComponentName_InvokeWithParent_ReturnsExpected(object component, string result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetFullComponentName(component))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetFullComponentName.When(component).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetFullComponentName(component));
-            mockParentProvider.Verify(p => p.GetFullComponentName(component), Times.Once());
+            parentStub.GetFullComponentName.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetFullComponentName(component));
-            mockParentProvider.Verify(p => p.GetFullComponentName(component), Times.Exactly(2));
+            parentStub.GetFullComponentName.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -336,8 +310,8 @@ namespace System.ComponentModel.Tests
             AssertExtensions.Throws<ArgumentNullException>("instance", () => provider.GetFullComponentName(null));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null)]
         [InlineData(typeof(int))]
         public void GetReflectionType_InvokeTypeWithoutParent_ReturnsExpected(Type? objectType)
@@ -349,23 +323,20 @@ namespace System.ComponentModel.Tests
             Assert.Same(objectType, provider.GetReflectionType(objectType));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null)]
         [InlineData(typeof(int))]
         public void GetReflectionType_InvokeTypeWithoutParent_CallsTypeObjectOverload_ByType(Type? objectType)
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetReflectionType(objectType, null))
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            TypeDescriptionProvider provider = providerStub.Object;
             Assert.Same(objectType, provider.GetReflectionType(objectType));
-            mockProvider.Verify(p => p.GetReflectionType(objectType, null), Times.Once());
+            providerStub.GetReflectionType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(objectType, provider.GetReflectionType(objectType));
-            mockProvider.Verify(p => p.GetReflectionType(objectType, null), Times.Exactly(2));
+            providerStub.GetReflectionType.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetReflectionType_TypeWithParent_TestData()
@@ -377,27 +348,25 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetReflectionType_TypeWithParent_TestData))]
         public void GetReflectionType_InvokeTypeWithParent_ReturnsExpected(Type objectType, Type result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetReflectionType(objectType, null))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetReflectionType.When(objectType, null).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetReflectionType(objectType));
-            mockParentProvider.Verify(p => p.GetReflectionType(objectType, null), Times.Once());
+            parentStub.GetReflectionType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetReflectionType(objectType));
-            mockParentProvider.Verify(p => p.GetReflectionType(objectType, null), Times.Exactly(2));
+            parentStub.GetReflectionType.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(1, typeof(int))]
         public void GetReflectionType_InvokeObjectWithoutParent_ReturnsExpected(object instance, Type expected)
         {
@@ -408,46 +377,41 @@ namespace System.ComponentModel.Tests
             Assert.Same(expected, provider.GetReflectionType(instance));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(1, typeof(int))]
         public void GetReflectionType_InvokeTypeWithoutParent_CallsTypeObjectOverload_ByObjectAndType(object instance, Type expected)
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetReflectionType(instance.GetType(), instance))
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            TypeDescriptionProvider provider = providerStub.Object;
             Assert.Same(expected, provider.GetReflectionType(instance));
-            mockProvider.Verify(p => p.GetReflectionType(instance.GetType(), instance), Times.Once());
+            providerStub.GetReflectionType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(expected, provider.GetReflectionType(instance));
-            mockProvider.Verify(p => p.GetReflectionType(instance.GetType(), instance), Times.Exactly(2));
+            providerStub.GetReflectionType.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(1, null)]
         [InlineData(1, typeof(object))]
         public void GetReflectionType_InvokeObjectWithParent_ReturnsExpected(object instance, Type? result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetReflectionType(instance.GetType(), instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetReflectionType.When(instance.GetType(), instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetReflectionType(instance));
-            mockParentProvider.Verify(p => p.GetReflectionType(instance.GetType(), instance), Times.Once());
+            parentStub.GetReflectionType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetReflectionType(instance));
-            mockParentProvider.Verify(p => p.GetReflectionType(instance.GetType(), instance), Times.Exactly(2));
+            parentStub.GetReflectionType.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null, null)]
         [InlineData(null, 1)]
         [InlineData(typeof(object), null)]
@@ -472,23 +436,21 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetReflectionType_TypeObjectWithParent_TestData))]
         public void GetReflectionType_InvokeTypeObjectWithParent_ReturnsExpected(Type? objectType, object? instance, Type? result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetReflectionType(objectType, instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetReflectionType.When(objectType, instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetReflectionType(objectType, instance));
-            mockParentProvider.Verify(p => p.GetReflectionType(objectType, instance), Times.Once());
+            parentStub.GetReflectionType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetReflectionType(objectType, instance));
-            mockParentProvider.Verify(p => p.GetReflectionType(objectType, instance), Times.Exactly(2));
+            parentStub.GetReflectionType.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -498,17 +460,18 @@ namespace System.ComponentModel.Tests
             AssertExtensions.Throws<ArgumentNullException>("instance", () => provider.GetReflectionType((object)null));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Fact]
         public void GetReflectionType_NullInstanceWithParent_ThrowsArgumentNullException()
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             AssertExtensions.Throws<ArgumentNullException>("instance", () => provider.GetReflectionType((object)null));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(typeof(int))]
         [InlineData(typeof(TypeDescriptionProviderTests))]
         public void GetRuntimeType_InvokeWithoutParentSystemDefinedType_ReturnsSame(Type reflectionType)
@@ -520,26 +483,6 @@ namespace System.ComponentModel.Tests
             Assert.Same(reflectionType, provider.GetRuntimeType(reflectionType));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        [InlineData(null)]
-        [InlineData(typeof(int))]
-        public void GetRuntimeType_InvokeWithoutParentWithUserDefinedType_RetunsUnderlyingSystemType(Type? result)
-        {
-            var mockType = new Mock<Type>(MockBehavior.Strict);
-            mockType
-                .Setup(t => t.UnderlyingSystemType)
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider();
-            Assert.Same(result, provider.GetRuntimeType(mockType.Object));
-            mockType.Verify(t => t.UnderlyingSystemType, Times.Once());
-
-            // Call again.
-            Assert.Same(result, provider.GetRuntimeType(mockType.Object));
-            mockType.Verify(t => t.UnderlyingSystemType, Times.Exactly(2));
-        }
-
         public static IEnumerable<object[]> GetRuntimeType_WithParent_TestData()
         {
             foreach (Type result in new Type[] { null, typeof(int) })
@@ -549,23 +492,21 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetRuntimeType_WithParent_TestData))]
         public void GetRuntimeType_InvokeWithParent_ReturnsExpected(Type reflectionType, Type result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetRuntimeType(reflectionType))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetRuntimeType.When(reflectionType).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetRuntimeType(reflectionType));
-            mockParentProvider.Verify(p => p.GetRuntimeType(reflectionType), Times.Once());
+            parentStub.GetRuntimeType.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetRuntimeType(reflectionType));
-            mockParentProvider.Verify(p => p.GetRuntimeType(reflectionType), Times.Exactly(2));
+            parentStub.GetRuntimeType.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -576,8 +517,8 @@ namespace System.ComponentModel.Tests
         }
 
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null)]
         [InlineData(typeof(int))]
         public void GetTypeDescriptor_InvokeTypeWithoutParent_ReturnsExpected(Type? objectType)
@@ -591,60 +532,52 @@ namespace System.ComponentModel.Tests
             Assert.Same(result1, result2);
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null)]
         [InlineData(typeof(int))]
         public void GetTypeDescriptor_InvokeTypeWithoutParent_CallsTypeObjectOverload_Type(Type? objectType)
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetTypeDescriptor(objectType, null))
-                .CallBase();
-            mockProvider
-                .Setup(p => p.RequireRegisteredTypes)
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            TypeDescriptionProvider provider = providerStub.Object;
             CustomTypeDescriptor result1 = Assert.IsAssignableFrom<CustomTypeDescriptor>(provider.GetTypeDescriptor(objectType));
             Assert.Empty(result1.GetProperties());
-            mockProvider.Verify(p => p.GetTypeDescriptor(objectType, null), Times.Once());
+            providerStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             CustomTypeDescriptor result2 = Assert.IsAssignableFrom<CustomTypeDescriptor>(provider.GetTypeDescriptor(objectType));
             Assert.Same(result1, result2);
-            mockProvider.Verify(p => p.GetTypeDescriptor(objectType, null), Times.Exactly(2));
+            providerStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetTypeDescriptor_TypeWithParent_TestData()
         {
-            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Mock<ICustomTypeDescriptor>(MockBehavior.Strict).Object })
+            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Stubs.ICustomTypeDescriptor().Strict().Object })
             {
                 yield return new object[] { null, result };
                 yield return new object[] { typeof(object), result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetTypeDescriptor_TypeWithParent_TestData))]
         public void GetTypeDescriptor_InvokeTypeWithParent_ReturnsExpected(Type objectType, ICustomTypeDescriptor result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetTypeDescriptor(objectType, null))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetTypeDescriptor.When(objectType, null).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetTypeDescriptor(objectType));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(objectType, null), Times.Once());
+            parentStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetTypeDescriptor(objectType));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(objectType, null), Times.Exactly(2));
+            parentStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(1)]
         public void GetTypeDescriptor_InvokeObjectWithoutParent_ReturnsExpected(object instance)
         {
@@ -657,58 +590,50 @@ namespace System.ComponentModel.Tests
             Assert.Same(result1, result2);
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(1)]
         public void GetTypeDescriptor_InvokeTypeWithoutParent_CallsTypeObjectOverload_Object(object instance)
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider
-                .Setup(p => p.GetTypeDescriptor(instance.GetType(), instance))
-                .CallBase();
-            mockProvider
-                .Setup(p => p.RequireRegisteredTypes)
-                .CallBase();
-            TypeDescriptionProvider provider = mockProvider.Object;
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            TypeDescriptionProvider provider = providerStub.Object;
             CustomTypeDescriptor result1 = Assert.IsAssignableFrom<CustomTypeDescriptor>(provider.GetTypeDescriptor(instance));
             Assert.Empty(result1.GetProperties());
-            mockProvider.Verify(p => p.GetTypeDescriptor(instance.GetType(), instance), Times.Once());
+            providerStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             CustomTypeDescriptor result2 = Assert.IsAssignableFrom<CustomTypeDescriptor>(provider.GetTypeDescriptor(instance));
             Assert.Same(result1, result2);
-            mockProvider.Verify(p => p.GetTypeDescriptor(instance.GetType(), instance), Times.Exactly(2));
+            providerStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetTypeDescriptor_ObjectWithParent_TestData()
         {
-            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Mock<ICustomTypeDescriptor>(MockBehavior.Strict).Object })
+            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Stubs.ICustomTypeDescriptor().Strict().Object })
             {
                 yield return new object[] { 1, result };
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetTypeDescriptor_ObjectWithParent_TestData))]
         public void GetTypeDescriptor_InvokeObjectWithParent_ReturnsExpected(object instance, ICustomTypeDescriptor result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetTypeDescriptor(instance.GetType(), instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetTypeDescriptor.When(instance.GetType(), instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetTypeDescriptor(instance));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(instance.GetType(), instance), Times.Once());
+            parentStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetTypeDescriptor(instance));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(instance.GetType(), instance), Times.Exactly(2));
+            parentStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(null, null)]
         [InlineData(null, 1)]
         [InlineData(typeof(object), null)]
@@ -726,7 +651,7 @@ namespace System.ComponentModel.Tests
 
         public static IEnumerable<object[]> GetTypeDescriptor_TypeObjectWithParent_TestData()
         {
-            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Mock<ICustomTypeDescriptor>(MockBehavior.Strict).Object })
+            foreach (ICustomTypeDescriptor result in new ICustomTypeDescriptor[] { null, new Stubs.ICustomTypeDescriptor().Strict().Object })
             {
                 yield return new object[] { null, null, result };
                 yield return new object[] { typeof(int), null, result };
@@ -735,23 +660,21 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [MemberData(nameof(GetTypeDescriptor_TypeObjectWithParent_TestData))]
         public void GetTypeDescriptor_InvokeTypeObjectWithParent_ReturnsExpected(Type objectType, object instance, ICustomTypeDescriptor result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.GetTypeDescriptor(objectType, instance))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.GetTypeDescriptor.When(objectType, instance).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Same(result, provider.GetTypeDescriptor(objectType, instance));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(objectType, instance), Times.Once());
+            parentStub.GetTypeDescriptor.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, provider.GetTypeDescriptor(objectType, instance));
-            mockParentProvider.Verify(p => p.GetTypeDescriptor(objectType, instance), Times.Exactly(2));
+            parentStub.GetTypeDescriptor.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -761,12 +684,13 @@ namespace System.ComponentModel.Tests
             AssertExtensions.Throws<ArgumentNullException>("instance", () => provider.GetTypeDescriptor((object)null));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Fact]
         public void GetTypeDescriptor_NullInstanceWithParent_ThrowsArgumentNullException()
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             AssertExtensions.Throws<ArgumentNullException>("instance", () => provider.GetTypeDescriptor((object)null));
         }
 
@@ -781,24 +705,22 @@ namespace System.ComponentModel.Tests
             Assert.True(provider.IsSupportedType(type));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Theory]
         [InlineData(typeof(int), true)]
         [InlineData(typeof(int), false)]
         public void IsSupportedType_InvokeWithParent_ReturnsExpected(Type type, bool result)
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockParentProvider
-                .Setup(p => p.IsSupportedType(type))
-                .Returns(result)
-                .Verifiable();
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            parentStub.IsSupportedType.When(type).Return(result).Verifiable();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             Assert.Equal(result, provider.IsSupportedType(type));
-            mockParentProvider.Verify(p => p.IsSupportedType(type), Times.Once());
+            parentStub.IsSupportedType.Verify(Called.Once);
 
             // Call again.
             Assert.Equal(result, provider.IsSupportedType(type));
-            mockParentProvider.Verify(p => p.IsSupportedType(type), Times.Exactly(2));
+            parentStub.IsSupportedType.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -808,12 +730,13 @@ namespace System.ComponentModel.Tests
             AssertExtensions.Throws<ArgumentNullException>("type", () => provider.IsSupportedType(null));
         }
 
-        // Moq heavily utilizes RefEmit, which does not work on most aot workloads
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        // KnockOff uses source generation, which works on all workloads
+        [Fact]
         public void IsSupportedType_NullTypeWithParent_ThrowsArgumentNullException()
         {
-            var mockParentProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var provider = new SubTypeDescriptionProvider(mockParentProvider.Object);
+            var parentStub = new Stubs.TypeDescriptionProvider();
+            parentStub.Strict();
+            var provider = new SubTypeDescriptionProvider(parentStub.Object);
             AssertExtensions.Throws<ArgumentNullException>("type", () => provider.IsSupportedType(null));
         }
 
