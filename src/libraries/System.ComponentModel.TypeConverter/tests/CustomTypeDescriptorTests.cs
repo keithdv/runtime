@@ -38,11 +38,11 @@ namespace System.ComponentModel.Tests
             stub.GetAttributes.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetAttributes());
-            stub.GetAttributes.Verify(Times.Once);
+            stub.GetAttributes.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetAttributes());
-            stub.GetAttributes.Verify(Times.Exactly(2));
+            stub.GetAttributes.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -66,11 +66,11 @@ namespace System.ComponentModel.Tests
             stub.GetClassName.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetClassName());
-            stub.GetClassName.Verify(Times.Once);
+            stub.GetClassName.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetClassName());
-            stub.GetClassName.Verify(Times.Exactly(2));
+            stub.GetClassName.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -94,11 +94,11 @@ namespace System.ComponentModel.Tests
             stub.GetComponentName.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetComponentName());
-            stub.GetComponentName.Verify(Times.Once);
+            stub.GetComponentName.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetComponentName());
-            stub.GetComponentName.Verify(Times.Exactly(2));
+            stub.GetComponentName.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -129,11 +129,11 @@ namespace System.ComponentModel.Tests
             stub.GetConverter.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetConverter());
-            stub.GetConverter.Verify(Times.Once);
+            stub.GetConverter.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetConverter());
-            stub.GetConverter.Verify(Times.Exactly(2));
+            stub.GetConverter.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -163,11 +163,11 @@ namespace System.ComponentModel.Tests
             stub.GetDefaultEvent.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetDefaultEvent());
-            stub.GetDefaultEvent.Verify(Times.Once);
+            stub.GetDefaultEvent.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetDefaultEvent());
-            stub.GetDefaultEvent.Verify(Times.Exactly(2));
+            stub.GetDefaultEvent.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -197,11 +197,11 @@ namespace System.ComponentModel.Tests
             stub.GetDefaultProperty.Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetDefaultProperty());
-            stub.GetDefaultProperty.Verify(Times.Once);
+            stub.GetDefaultProperty.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetDefaultProperty());
-            stub.GetDefaultProperty.Verify(Times.Exactly(2));
+            stub.GetDefaultProperty.Verify(Called.Exactly(2));
         }
 
         [Theory]
@@ -235,11 +235,11 @@ namespace System.ComponentModel.Tests
             stub.GetEditor.When(editorBaseType).Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetEditor(editorBaseType));
-            stub.GetEditor.Verify(Times.Once);
+            stub.GetEditor.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetEditor(editorBaseType));
-            stub.GetEditor.Verify(Times.Exactly(2));
+            stub.GetEditor.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -268,11 +268,11 @@ namespace System.ComponentModel.Tests
             var tracking = stub.GetEvents.Return(() => result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetEvents());
-            tracking.Verify(Times.Once);
+            tracking.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetEvents());
-            tracking.Verify(Times.Exactly(2));
+            tracking.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetEvents_AttributesWithoutParent_TestData()
@@ -311,11 +311,11 @@ namespace System.ComponentModel.Tests
             var tracking = stub.GetEvents.Return((Attribute[] attrs) => result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetEvents(attributes));
-            tracking.Verify(Times.Once);
+            tracking.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetEvents(attributes));
-            tracking.Verify(Times.Exactly(2));
+            tracking.Verify(Called.Exactly(2));
         }
 
         [Fact]
@@ -344,11 +344,11 @@ namespace System.ComponentModel.Tests
             var tracking = stub.GetProperties.Return(() => result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetProperties());
-            tracking.Verify(Times.Once);
+            tracking.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetProperties());
-            tracking.Verify(Times.Exactly(2));
+            tracking.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetProperties_AttributesWithoutParent_TestData()
@@ -387,11 +387,11 @@ namespace System.ComponentModel.Tests
             var tracking = stub.GetProperties.Return((Attribute[] attrs) => result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetProperties(attributes));
-            tracking.Verify(Times.Once);
+            tracking.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetProperties(attributes));
-            tracking.Verify(Times.Exactly(2));
+            tracking.Verify(Called.Exactly(2));
         }
 
         public static IEnumerable<object[]> GetPropertyOwner_WithoutParent_TestData()
@@ -433,11 +433,11 @@ namespace System.ComponentModel.Tests
             stub.GetPropertyOwner.When(pd).Return(result).Verifiable();
             var descriptor = new SubCustomTypeDescriptor(stub);
             Assert.Same(result, descriptor.GetPropertyOwner(pd));
-            stub.GetPropertyOwner.Verify(Times.Once);
+            stub.GetPropertyOwner.Verify(Called.Once);
 
             // Call again.
             Assert.Same(result, descriptor.GetPropertyOwner(pd));
-            stub.GetPropertyOwner.Verify(Times.Exactly(2));
+            stub.GetPropertyOwner.Verify(Called.Exactly(2));
         }
 
         private class SubCustomTypeDescriptor : CustomTypeDescriptor

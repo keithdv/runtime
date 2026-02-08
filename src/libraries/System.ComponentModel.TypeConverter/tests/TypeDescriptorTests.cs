@@ -13,70 +13,56 @@ using System.Runtime.Loader;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
-using Moq;
+using KnockOff;
 using Xunit;
 
 namespace System.ComponentModel.Tests
 {
     [Collection(nameof(DisableParallelization))] // manipulates cache
-    public class TypeDescriptorTests
+    [KnockOff<TypeDescriptionProvider>]
+    [KnockOff<EventDescriptor>]
+    public partial class TypeDescriptorTests
     {
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_InvokeObject_GetProviderReturnsExpected()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider1
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub1.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub2.RequireRegisteredTypes.Get(false).Verifiable();
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, instance);
+            TypeDescriptor.AddProvider(providerStub1.Object, instance);
             TypeDescriptionProvider actualProvider1 = TypeDescriptor.GetProvider(instance);
-            Assert.NotSame(actualProvider1, mockProvider1.Object);
+            Assert.NotSame(actualProvider1, providerStub1.Object);
             actualProvider1.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
 
             // Add another.
-            TypeDescriptor.AddProvider(mockProvider2.Object, instance);
+            TypeDescriptor.AddProvider(providerStub2.Object, instance);
             TypeDescriptionProvider actualProvider2 = TypeDescriptor.GetProvider(instance);
             Assert.NotSame(actualProvider1, actualProvider2);
             actualProvider2.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Once);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_InvokeObjectMultipleTimes_Refreshes()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(instance).Return(new Dictionary<int, string>()).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>()).Verifiable();
 
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
@@ -89,22 +75,22 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, instance);
+                TypeDescriptor.AddProvider(providerStub1.Object, instance);
                 Assert.Equal(0, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add again.
-                TypeDescriptor.AddProvider(mockProvider1.Object, instance);
+                TypeDescriptor.AddProvider(providerStub1.Object, instance);
                 Assert.Equal(1, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Once());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Never());
+                providerStub1.GetCache.Verify(Called.Once);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add different.
-                TypeDescriptor.AddProvider(mockProvider2.Object, instance);
+                TypeDescriptor.AddProvider(providerStub2.Object, instance);
                 Assert.Equal(2, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Once());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Once());
+                providerStub1.GetCache.Verify(Called.Once);
+                providerStub2.GetCache.Verify(Called.Once);
             }
             finally
             {
@@ -112,57 +98,47 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_InvokeType_GetProviderReturnsExpected()
         {
             Type type = typeof(AddProvider_InvokeType_GetProviderReturnsExpectedType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>());
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, type);
+            TypeDescriptor.AddProvider(providerStub1.Object, type);
             TypeDescriptionProvider actualProvider1 = TypeDescriptor.GetProvider(type);
-            Assert.NotSame(actualProvider1, mockProvider1.Object);
+            Assert.NotSame(actualProvider1, providerStub1.Object);
             actualProvider1.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
 
             // Add another.
-            TypeDescriptor.AddProvider(mockProvider2.Object, type);
+            TypeDescriptor.AddProvider(providerStub2.Object, type);
             TypeDescriptionProvider actualProvider2 = TypeDescriptor.GetProvider(type);
             Assert.NotSame(actualProvider1, actualProvider2);
             actualProvider2.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Once);
         }
 
         private class AddProvider_InvokeType_GetProviderReturnsExpectedType { }
 
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_InvokeTypeMultipleTimes_Refreshes()
         {
             var type = typeof(AddProvider_InvokeTypeMultipleTimes_RefreshesType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(type).Return(new Dictionary<int, string>()).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>()).Verifiable();
 
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
@@ -175,22 +151,22 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, type);
+                TypeDescriptor.AddProvider(providerStub1.Object, type);
                 Assert.Equal(1, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add again.
-                TypeDescriptor.AddProvider(mockProvider1.Object, type);
+                TypeDescriptor.AddProvider(providerStub1.Object, type);
                 Assert.Equal(2, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add different.
-                TypeDescriptor.AddProvider(mockProvider2.Object, type);
+                TypeDescriptor.AddProvider(providerStub2.Object, type);
                 Assert.Equal(3, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
             }
             finally
             {
@@ -200,83 +176,69 @@ namespace System.ComponentModel.Tests
 
         private class AddProvider_InvokeTypeMultipleTimes_RefreshesType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_NullProvider_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.AddProvider(null, new object()));
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.AddProvider(null, typeof(int)));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_NullInstance_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.AddProvider(mockProvider.Object, (object)null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.AddProvider(providerStub.Object, (object)null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProvider_NullType_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.AddProvider(mockProvider.Object, null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.AddProvider(providerStub.Object, null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_InvokeObject_GetProviderReturnsExpected()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider1
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub1.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub2.RequireRegisteredTypes.Get(false).Verifiable();
 
-            TypeDescriptor.AddProviderTransparent(mockProvider1.Object, instance);
+            TypeDescriptor.AddProviderTransparent(providerStub1.Object, instance);
             TypeDescriptionProvider actualProvider1 = TypeDescriptor.GetProvider(instance);
-            Assert.NotSame(actualProvider1, mockProvider1.Object);
+            Assert.NotSame(actualProvider1, providerStub1.Object);
             actualProvider1.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
 
             // Add another.
-            TypeDescriptor.AddProviderTransparent(mockProvider2.Object, instance);
+            TypeDescriptor.AddProviderTransparent(providerStub2.Object, instance);
             TypeDescriptionProvider actualProvider2 = TypeDescriptor.GetProvider(instance);
             Assert.NotSame(actualProvider1, actualProvider2);
             actualProvider2.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Once);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_InvokeObjectMultipleTimes_Refreshes()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(instance).Return(new Dictionary<int, string>()).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>()).Verifiable();
 
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
@@ -289,22 +251,22 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProviderTransparent(mockProvider1.Object, instance);
+                TypeDescriptor.AddProviderTransparent(providerStub1.Object, instance);
                 Assert.Equal(0, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add again.
-                TypeDescriptor.AddProviderTransparent(mockProvider1.Object, instance);
+                TypeDescriptor.AddProviderTransparent(providerStub1.Object, instance);
                 Assert.Equal(1, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Once());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Never());
+                providerStub1.GetCache.Verify(Called.Once);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add different.
-                TypeDescriptor.AddProviderTransparent(mockProvider2.Object, instance);
+                TypeDescriptor.AddProviderTransparent(providerStub2.Object, instance);
                 Assert.Equal(2, callCount);
-                mockProvider1.Verify(p => p.GetCache(instance), Times.Once());
-                mockProvider2.Verify(p => p.GetCache(instance), Times.Once());
+                providerStub1.GetCache.Verify(Called.Once);
+                providerStub2.GetCache.Verify(Called.Once);
             }
             finally
             {
@@ -312,56 +274,46 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_InvokeType_GetProviderReturnsExpected()
         {
             Type type = typeof(AddProviderTransparent_InvokeType_GetProviderReturnsExpectedType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>());
 
-            TypeDescriptor.AddProviderTransparent(mockProvider1.Object, type);
+            TypeDescriptor.AddProviderTransparent(providerStub1.Object, type);
             TypeDescriptionProvider actualProvider1 = TypeDescriptor.GetProvider(type);
-            Assert.NotSame(actualProvider1, mockProvider1.Object);
+            Assert.NotSame(actualProvider1, providerStub1.Object);
             actualProvider1.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
 
             // Add another.
-            TypeDescriptor.AddProviderTransparent(mockProvider2.Object, type);
+            TypeDescriptor.AddProviderTransparent(providerStub2.Object, type);
             TypeDescriptionProvider actualProvider2 = TypeDescriptor.GetProvider(type);
             Assert.NotSame(actualProvider1, actualProvider2);
             actualProvider2.IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Once);
         }
 
         private class AddProviderTransparent_InvokeType_GetProviderReturnsExpectedType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_InvokeTypeMultipleTimes_Refreshes()
         {
             var type = typeof(AddProviderTransparent_InvokeTypeMultipleTimes_RefreshesType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>())
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(type).Return(new Dictionary<int, string>()).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>()).Verifiable();
 
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
@@ -374,22 +326,22 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProviderTransparent(mockProvider1.Object, type);
+                TypeDescriptor.AddProviderTransparent(providerStub1.Object, type);
                 Assert.Equal(1, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add again.
-                TypeDescriptor.AddProviderTransparent(mockProvider1.Object, type);
+                TypeDescriptor.AddProviderTransparent(providerStub1.Object, type);
                 Assert.Equal(2, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
 
                 // Add different.
-                TypeDescriptor.AddProviderTransparent(mockProvider2.Object, type);
+                TypeDescriptor.AddProviderTransparent(providerStub2.Object, type);
                 Assert.Equal(3, callCount);
-                mockProvider1.Verify(p => p.GetCache(type), Times.Never());
-                mockProvider2.Verify(p => p.GetCache(type), Times.Never());
+                providerStub1.GetCache.Verify(Called.Never);
+                providerStub2.GetCache.Verify(Called.Never);
             }
             finally
             {
@@ -399,25 +351,27 @@ namespace System.ComponentModel.Tests
 
         private class AddProviderTransparent_InvokeTypeMultipleTimes_RefreshesType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_NullProvider_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.AddProviderTransparent(null, new object()));
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.AddProviderTransparent(null, typeof(int)));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_NullInstance_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.AddProviderTransparent(mockProvider.Object, (object)null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.AddProviderTransparent(providerStub.Object, (object)null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void AddProviderTransparent_NullType_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.AddProviderTransparent(mockProvider.Object, null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.AddProviderTransparent(providerStub.Object, null));
         }
 
         [Fact]
@@ -572,79 +526,60 @@ namespace System.ComponentModel.Tests
             Assert.Equal(1, properties.Count);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeObject_RemovesProvider()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider1
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider3 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider3
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider3
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider3
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub1.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub3 = new Stubs.TypeDescriptionProvider();
+            providerStub3.Strict();
+            providerStub3.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub3.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub3.RequireRegisteredTypes.Get(false).Verifiable();
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, instance);
-            TypeDescriptor.AddProvider(mockProvider2.Object, instance);
-            TypeDescriptor.AddProvider(mockProvider3.Object, instance);
+            TypeDescriptor.AddProvider(providerStub1.Object, instance);
+            TypeDescriptor.AddProvider(providerStub2.Object, instance);
+            TypeDescriptor.AddProvider(providerStub3.Object, instance);
 
             // Remove middle.
-            TypeDescriptor.RemoveProvider(mockProvider2.Object, instance);
+            TypeDescriptor.RemoveProvider(providerStub2.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Never);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove end.
-            TypeDescriptor.RemoveProvider(mockProvider3.Object, instance);
+            TypeDescriptor.RemoveProvider(providerStub3.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove start.
-            TypeDescriptor.RemoveProvider(mockProvider1.Object, instance);
+            TypeDescriptor.RemoveProvider(providerStub1.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeObjectWithProviders_Refreshes()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -656,18 +591,18 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, instance);
+                TypeDescriptor.AddProvider(providerStub1.Object, instance);
                 Assert.Equal(0, callCount);
 
-                TypeDescriptor.RemoveProvider(mockProvider1.Object, instance);
+                TypeDescriptor.RemoveProvider(providerStub1.Object, instance);
                 Assert.Equal(1, callCount);
 
                 // Remove again.
-                TypeDescriptor.RemoveProvider(mockProvider1.Object, instance);
+                TypeDescriptor.RemoveProvider(providerStub1.Object, instance);
                 Assert.Equal(2, callCount);
 
                 // Remove different.
-                TypeDescriptor.RemoveProvider(mockProvider2.Object, instance);
+                TypeDescriptor.RemoveProvider(providerStub2.Object, instance);
                 Assert.Equal(3, callCount);
             }
             finally
@@ -676,11 +611,12 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeObjectWithoutProviders_Refreshes()
         {
             var instance = new object();
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -692,7 +628,7 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.RemoveProvider(mockProvider.Object, instance);
+                TypeDescriptor.RemoveProvider(providerStub.Object, instance);
                 Assert.Equal(1, callCount);
             }
             finally
@@ -701,69 +637,59 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeType_RemovesProvider()
         {
             Type type = typeof(RemoveProvider_InvokeType_RemovesProviderType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider3 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider3
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider3
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub3 = new Stubs.TypeDescriptionProvider();
+            providerStub3.Strict();
+            providerStub3.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub3.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, type);
-            TypeDescriptor.AddProvider(mockProvider2.Object, type);
-            TypeDescriptor.AddProvider(mockProvider3.Object, type);
+            TypeDescriptor.AddProvider(providerStub1.Object, type);
+            TypeDescriptor.AddProvider(providerStub2.Object, type);
+            TypeDescriptor.AddProvider(providerStub3.Object, type);
 
             // Remove middle.
-            TypeDescriptor.RemoveProvider(mockProvider2.Object, type);
+            TypeDescriptor.RemoveProvider(providerStub2.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Never);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove end.
-            TypeDescriptor.RemoveProvider(mockProvider3.Object, type);
+            TypeDescriptor.RemoveProvider(providerStub3.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove start.
-            TypeDescriptor.RemoveProvider(mockProvider1.Object, type);
+            TypeDescriptor.RemoveProvider(providerStub1.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
         }
 
         private class RemoveProvider_InvokeType_RemovesProviderType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeTypeWithProviders_Refreshes()
         {
             Type type = typeof(RemoveProvider_InvokeObjectWithProviders_RefreshesType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -775,18 +701,18 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, type);
+                TypeDescriptor.AddProvider(providerStub1.Object, type);
                 Assert.Equal(1, callCount);
 
-                TypeDescriptor.RemoveProvider(mockProvider1.Object, type);
+                TypeDescriptor.RemoveProvider(providerStub1.Object, type);
                 Assert.Equal(2, callCount);
 
                 // Remove again.
-                TypeDescriptor.RemoveProvider(mockProvider1.Object, type);
+                TypeDescriptor.RemoveProvider(providerStub1.Object, type);
                 Assert.Equal(3, callCount);
 
                 // Remove different.
-                TypeDescriptor.RemoveProvider(mockProvider2.Object, type);
+                TypeDescriptor.RemoveProvider(providerStub2.Object, type);
                 Assert.Equal(4, callCount);
             }
             finally
@@ -797,11 +723,12 @@ namespace System.ComponentModel.Tests
 
         private class RemoveProvider_InvokeObjectWithProviders_RefreshesType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_InvokeTypeWithoutProviders_Refreshes()
         {
             Type type = typeof(RemoveProvider_InvokeTypeWithoutProviders_RefreshesType);
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -813,7 +740,7 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.RemoveProvider(mockProvider.Object, type);
+                TypeDescriptor.RemoveProvider(providerStub.Object, type);
                 Assert.Equal(1, callCount);
             }
             finally
@@ -831,94 +758,77 @@ namespace System.ComponentModel.Tests
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.RemoveProvider(null, typeof(int)));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_NullInstance_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.RemoveProvider(mockProvider.Object, (object)null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.RemoveProvider(providerStub.Object, (object)null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProvider_NullType_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.RemoveProvider(mockProvider.Object, null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.RemoveProvider(providerStub.Object, null));
         }
 
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeObject_RemovesProvider()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider1
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider2
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
-            var mockProvider3 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider3
-                .Setup(p => p.GetCache(instance))
-                .Returns(new Dictionary<int, string>());
-            mockProvider3
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            mockProvider3
-                .Setup(p => p.RequireRegisteredTypes)
-                .Returns(false)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub1.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub2.RequireRegisteredTypes.Get(false).Verifiable();
+            var providerStub3 = new Stubs.TypeDescriptionProvider();
+            providerStub3.Strict();
+            providerStub3.GetCache.When(instance).Return(new Dictionary<int, string>());
+            providerStub3.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            providerStub3.RequireRegisteredTypes.Get(false).Verifiable();
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, instance);
-            TypeDescriptor.AddProvider(mockProvider2.Object, instance);
-            TypeDescriptor.AddProvider(mockProvider3.Object, instance);
+            TypeDescriptor.AddProvider(providerStub1.Object, instance);
+            TypeDescriptor.AddProvider(providerStub2.Object, instance);
+            TypeDescriptor.AddProvider(providerStub3.Object, instance);
 
             // Remove middle.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider2.Object, instance);
+            TypeDescriptor.RemoveProviderTransparent(providerStub2.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Never);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove end.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider3.Object, instance);
+            TypeDescriptor.RemoveProviderTransparent(providerStub3.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove start.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, instance);
+            TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, instance);
             TypeDescriptor.GetProvider(instance).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeObjectWithProviders_Refreshes()
         {
             var instance = new object();
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -930,18 +840,18 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, instance);
+                TypeDescriptor.AddProvider(providerStub1.Object, instance);
                 Assert.Equal(0, callCount);
 
-                TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, instance);
+                TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, instance);
                 Assert.Equal(1, callCount);
 
                 // Remove again.
-                TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, instance);
+                TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, instance);
                 Assert.Equal(2, callCount);
 
                 // Remove different.
-                TypeDescriptor.RemoveProviderTransparent(mockProvider2.Object, instance);
+                TypeDescriptor.RemoveProviderTransparent(providerStub2.Object, instance);
                 Assert.Equal(3, callCount);
             }
             finally
@@ -950,11 +860,12 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeObjectWithoutProviders_Refreshes()
         {
             var instance = new object();
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -966,7 +877,7 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.RemoveProviderTransparent(mockProvider.Object, instance);
+                TypeDescriptor.RemoveProviderTransparent(providerStub.Object, instance);
                 Assert.Equal(1, callCount);
             }
             finally
@@ -975,69 +886,59 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeType_RemovesProvider()
         {
             Type type = typeof(RemoveProviderTransparent_InvokeType_RemovesProviderType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider1
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider1
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider2
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider2
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
-            var mockProvider3 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            mockProvider3
-                .Setup(p => p.GetCache(type))
-                .Returns(new Dictionary<int, string>());
-            mockProvider3
-                .Setup(p => p.IsSupportedType(typeof(int)))
-                .Returns(true)
-                .Verifiable();
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            providerStub1.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub1.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
+            providerStub2.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub2.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
+            var providerStub3 = new Stubs.TypeDescriptionProvider();
+            providerStub3.Strict();
+            providerStub3.GetCache.When(type).Return(new Dictionary<int, string>());
+            providerStub3.IsSupportedType.When(typeof(int)).Return(true).Verifiable();
 
-            TypeDescriptor.AddProvider(mockProvider1.Object, type);
-            TypeDescriptor.AddProvider(mockProvider2.Object, type);
-            TypeDescriptor.AddProvider(mockProvider3.Object, type);
+            TypeDescriptor.AddProvider(providerStub1.Object, type);
+            TypeDescriptor.AddProvider(providerStub2.Object, type);
+            TypeDescriptor.AddProvider(providerStub3.Object, type);
 
             // Remove middle.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider2.Object, type);
+            TypeDescriptor.RemoveProviderTransparent(providerStub2.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Never);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove end.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider3.Object, type);
+            TypeDescriptor.RemoveProviderTransparent(providerStub3.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
 
             // Remove start.
-            TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, type);
+            TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, type);
             TypeDescriptor.GetProvider(type).IsSupportedType(typeof(int));
-            mockProvider1.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
-            mockProvider2.Verify(p => p.IsSupportedType(typeof(int)), Times.Never());
-            mockProvider3.Verify(p => p.IsSupportedType(typeof(int)), Times.Once());
+            providerStub1.IsSupportedType.Verify(Called.Once);
+            providerStub2.IsSupportedType.Verify(Called.Never);
+            providerStub3.IsSupportedType.Verify(Called.Once);
         }
 
         private class RemoveProviderTransparent_InvokeType_RemovesProviderType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeTypeWithProviders_Refreshes()
         {
             Type type = typeof(RemoveProviderTransparent_InvokeObjectWithProviders_RefreshesType);
-            var mockProvider1 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            var mockProvider2 = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub1 = new Stubs.TypeDescriptionProvider();
+            providerStub1.Strict();
+            var providerStub2 = new Stubs.TypeDescriptionProvider();
+            providerStub2.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -1049,18 +950,18 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.AddProvider(mockProvider1.Object, type);
+                TypeDescriptor.AddProvider(providerStub1.Object, type);
                 Assert.Equal(1, callCount);
 
-                TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, type);
+                TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, type);
                 Assert.Equal(2, callCount);
 
                 // Remove again.
-                TypeDescriptor.RemoveProviderTransparent(mockProvider1.Object, type);
+                TypeDescriptor.RemoveProviderTransparent(providerStub1.Object, type);
                 Assert.Equal(3, callCount);
 
                 // Remove different.
-                TypeDescriptor.RemoveProviderTransparent(mockProvider2.Object, type);
+                TypeDescriptor.RemoveProviderTransparent(providerStub2.Object, type);
                 Assert.Equal(4, callCount);
             }
             finally
@@ -1071,11 +972,12 @@ namespace System.ComponentModel.Tests
 
         private class RemoveProviderTransparent_InvokeObjectWithProviders_RefreshesType { }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_InvokeTypeWithoutProviders_Refreshes()
         {
             Type type = typeof(RemoveProviderTransparent_InvokeTypeWithoutProviders_RefreshesType);
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
             int callCount = 0;
             RefreshEventHandler handler = (e) =>
             {
@@ -1087,7 +989,7 @@ namespace System.ComponentModel.Tests
             TypeDescriptor.Refreshed += handler;
             try
             {
-                TypeDescriptor.RemoveProviderTransparent(mockProvider.Object, type);
+                TypeDescriptor.RemoveProviderTransparent(providerStub.Object, type);
                 Assert.Equal(1, callCount);
             }
             finally
@@ -1105,18 +1007,20 @@ namespace System.ComponentModel.Tests
             Assert.Throws<ArgumentNullException>("provider", () => TypeDescriptor.RemoveProviderTransparent(null, typeof(int)));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_NullInstance_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.RemoveProviderTransparent(mockProvider.Object, (object)null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("instance", () => TypeDescriptor.RemoveProviderTransparent(providerStub.Object, (object)null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void RemoveProviderTransparent_NullType_ThrowsArgumentNullException()
         {
-            var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
-            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.RemoveProviderTransparent(mockProvider.Object, null));
+            var providerStub = new Stubs.TypeDescriptionProvider();
+            providerStub.Strict();
+            Assert.Throws<ArgumentNullException>("type", () => TypeDescriptor.RemoveProviderTransparent(providerStub.Object, null));
         }
 
         [Fact]
@@ -1159,32 +1063,29 @@ namespace System.ComponentModel.Tests
             Assert.NotEqual(firstAssociatedObject, firstAssociation);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))] // Mock will try to JIT
+        [Fact] // KnockOff uses source generation, which works on all workloads
         public void SortDescriptorArray_Invoke_ReturnsExpected()
         {
             var notADescriptor1 = new object();
             var notADescriptor2 = new object();
-            var mockDescriptor1 = new Mock<EventDescriptor>(MockBehavior.Strict, "Name1", new Attribute[0]);
-            mockDescriptor1
-                .Setup(d => d.Name)
-                .Returns("Name1");
-            var mockDescriptor2 = new Mock<EventDescriptor>(MockBehavior.Strict, "Name2", new Attribute[0]);
-            mockDescriptor2
-                .Setup(d => d.Name)
-                .Returns("Name2");
-            var mockDescriptor3 = new Mock<EventDescriptor>(MockBehavior.Strict, "Name3", new Attribute[0]);
-            mockDescriptor3
-                .Setup(d => d.Name)
-                .Returns("Name3");
-            var infos = new object[] { null, mockDescriptor3.Object, notADescriptor2, mockDescriptor1.Object, mockDescriptor2.Object, null, notADescriptor1 };
+            var descriptorStub1 = new Stubs.EventDescriptor("Name1", new Attribute[0]);
+            descriptorStub1.Strict();
+            descriptorStub1.Name.Get("Name1");
+            var descriptorStub2 = new Stubs.EventDescriptor("Name2", new Attribute[0]);
+            descriptorStub2.Strict();
+            descriptorStub2.Name.Get("Name2");
+            var descriptorStub3 = new Stubs.EventDescriptor("Name3", new Attribute[0]);
+            descriptorStub3.Strict();
+            descriptorStub3.Name.Get("Name3");
+            var infos = new object[] { null, descriptorStub3.Object, notADescriptor2, descriptorStub1.Object, descriptorStub2.Object, null, notADescriptor1 };
             TypeDescriptor.SortDescriptorArray(infos);
             Assert.True(infos[0] == null || infos[0] == notADescriptor1 || infos[0] == notADescriptor2);
             Assert.True(infos[1] == null || infos[1] == notADescriptor1 || infos[1] == notADescriptor2);
             Assert.True(infos[2] == null || infos[2] == notADescriptor1 || infos[2] == notADescriptor2);
             Assert.True(infos[3] == null || infos[3] == notADescriptor1 || infos[3] == notADescriptor2);
-            Assert.Same(mockDescriptor1.Object, infos[4]);
-            Assert.Same(mockDescriptor2.Object, infos[5]);
-            Assert.Same(mockDescriptor3.Object, infos[6]);
+            Assert.Same(descriptorStub1.Object, infos[4]);
+            Assert.Same(descriptorStub2.Object, infos[5]);
+            Assert.Same(descriptorStub3.Object, infos[6]);
         }
 
         [Fact]
@@ -1457,7 +1358,7 @@ namespace System.ComponentModel.Tests
             }
         }
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]  // Mock will try to JIT
+        [Theory] // KnockOff uses source generation, which works on all workloads
         [MemberData(nameof(GetConverterWithAddProvider_ByMultithread_Success_TestData))]
         public async Task GetConverterWithAddProvider_ByMultithread_Success(Type typeForGetConverter, Type expectedConverterType)
         {
@@ -1465,9 +1366,10 @@ namespace System.ComponentModel.Tests
                 Enumerable.Range(0, 200).Select(_ =>
                     Task.Run(() =>
                     {
-                        var mockProvider = new Mock<TypeDescriptionProvider>(MockBehavior.Strict);
+                        var providerStub = new Stubs.TypeDescriptionProvider();
+                        providerStub.Strict();
                         var someInstance = new object();
-                        TypeDescriptor.AddProvider(mockProvider.Object, someInstance);
+                        TypeDescriptor.AddProvider(providerStub.Object, someInstance);
                         return TypeDescriptor.GetConverter(typeForGetConverter);
                     })));
             Assert.All(actualConverters,
